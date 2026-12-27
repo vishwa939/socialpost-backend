@@ -1,0 +1,227 @@
+import ApiError from '../../shared/utils/ApiError.js';
+import { removeImageFile } from '../../shared/middleware/upload.middleware.js';
+import Post from './post.model.js';
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function formatPost(post) {
+  const obj = typeof post.toObject === 'function' ? post.toObject() : post;
+  const likes = Array.isArray(obj.likes) ? obj.likes : [];
+  const comments = Array.isArray(obj.comments) ? obj.comments : [];
+
+  return {
+    _id: obj._id,
+    author: obj.author,
+    username: obj.username,
+    text: obj.text || '',
+    image: obj.image || null,
+    likes,
+    likesCount: likes.length,
+    comments,
+    commentsCount: comments.length,
+    createdAt: obj.createdAt,
+    updatedAt: obj.updatedAt,
+  };
+}
+
+export async function getFeed({
+  page = 1,
+  limit = 10,
+  filter = 'all',
+  search = '',
+  currentUser = null,
+}) {
+  const safePage = Math.max(1, parseInt(page, 10) || 1);
+  const safeLimit = Math.min(50, Math.max(1, parseInt(limit, 10) || 10));
+  const skip = (safePage - 1) * safeLimit;
+
+  const query = {};
+
+  if (filter === 'mine') {
+    if (!currentUser) {
+      throw new ApiError(401, 'Please log in to view your posts.');
+    }
+    query.author = currentUser._id;
+  }
+
+  const cleanSearch = typeof search === 'string' ? search.trim() : '';
+  if (cleanSearch) {
+    const regex = new RegExp(escapeRegex(cleanSearch), 'i');
+    query.$or = [{ text: regex }, { username: regex }];
+  }
+
+  let rawPosts;
+  let totalPosts;
+
+  if (filter === 'popular') {
+    const [result] = await Post.aggregate([
+      { $match: query },
+      {
+        $addFields: {
+          likesCount: { $size: { $ifNull: ['$likes', []] } },
+          commentsCount: { $size: { $ifNull: ['$comments', []] } },
+        },
+      },
+      { $sort: { likesCount: -1, createdAt: -1 } },
+      {
+        $facet: {
+          metadata: [{ $count: 'total' }],
+          data: [{ $skip: skip }, { $limit: safeLimit }],
+        },
+      },
+    ]);
+
+    totalPosts = result?.metadata?.[0]?.total || 0;
+    rawPosts = result?.data || [];
+  } else {
+    [rawPosts, totalPosts] = await Promise.all([
+      Post.find(query).sort({ createdAt: -1 }).skip(skip).limit(safeLimit).lean(),
+      Post.countDocuments(query),
+    ]);
+  }
+
+  const totalPages = Math.ceil(totalPosts / safeLimit) || 1;
+
+  return {
+    posts: rawPosts.map(formatPost),
+    pagination: {
+      page: safePage,
+      limit: safeLimit,
+      totalPosts,
+      totalPages,
+      hasMore: safePage < totalPages,
+    },
+  };
+}
+
+export async function createPost({ user, text, file }) {
+  const imagePath = file ? `/uploads/${file.filename}` : null;
+
+  const post = await Post.create({
+    author: user._id,
+    username: user.username,
+    text,
+    image: imagePath,
+    likes: [],
+    comments: [],
+  });
+
+  return formatPost(post);
+}
+
+export async function updatePost({ postId, user, text }) {
+  const post = await Post.findById(postId);
+  if (!post) {
+    throw new ApiError(404, 'Post not found.');
+  }
+
+  if (post.author.toString() !== user._id.toString()) {
+    throw new ApiError(403, 'You can only edit your own posts.');
+  }
+
+  post.text = text;
+  await post.save();
+  return formatPost(post);
+}
+
+export async function deletePost({ postId, user }) {
+  const post = await Post.findById(postId);
+  if (!post) {
+    throw new ApiError(404, 'Post not found.');
+  }
+
+  if (post.author.toString() !== user._id.toString()) {
+    throw new ApiError(403, 'You can only delete your own posts.');
+  }
+
+  const imageToDelete = post.image;
+  await post.deleteOne();
+  if (imageToDelete) {
+    removeImageFile(imageToDelete);
+  }
+
+  return { postId: post._id };
+}
+
+export async function toggleLike({ postId, user }) {
+  const post = await Post.findById(postId).select('likes');
+  if (!post) {
+    throw new ApiError(404, 'Post not found.');
+  }
+
+  const alreadyLiked = post.likes.includes(user.username);
+  const updateOperator = alreadyLiked
+    ? { $pull: { likes: user.username } }
+    : { $addToSet: { likes: user.username } };
+
+  const updatedPost = await Post.findByIdAndUpdate(postId, updateOperator, {
+    new: true,
+    select: 'likes',
+  }).lean();
+
+  const likes = updatedPost?.likes || [];
+
+  return {
+    postId,
+    likes,
+    likesCount: likes.length,
+    liked: !alreadyLiked,
+  };
+}
+
+export async function addComment({ postId, user, text }) {
+  const newComment = {
+    username: user.username,
+    text,
+    createdAt: new Date(),
+  };
+
+  const updatedPost = await Post.findByIdAndUpdate(
+    postId,
+    { $push: { comments: newComment } },
+    { new: true, runValidators: true, select: 'comments' }
+  ).lean();
+
+  if (!updatedPost) {
+    throw new ApiError(404, 'Post not found.');
+  }
+
+  const comments = updatedPost.comments || [];
+  const savedComment = comments[comments.length - 1];
+
+  return {
+    postId,
+    comment: savedComment,
+    commentsCount: comments.length,
+  };
+}
+
+export async function deleteComment({ postId, commentId, user }) {
+  const post = await Post.findById(postId).select('comments');
+  if (!post) {
+    throw new ApiError(404, 'Post not found.');
+  }
+
+  const targetComment = post.comments.id(commentId);
+  if (!targetComment) {
+    throw new ApiError(404, 'Comment not found.');
+  }
+
+  if (targetComment.username !== user.username) {
+    throw new ApiError(403, 'You can only delete your own comments.');
+  }
+
+  const updatedPost = await Post.findByIdAndUpdate(
+    postId,
+    { $pull: { comments: { _id: commentId } } },
+    { new: true, select: 'comments' }
+  ).lean();
+
+  return {
+    postId,
+    commentId,
+    commentsCount: (updatedPost?.comments || []).length,
+  };
+}
