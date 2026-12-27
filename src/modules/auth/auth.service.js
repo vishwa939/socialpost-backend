@@ -19,6 +19,8 @@ function sanitizeUser(user) {
   return {
     id: user._id,
     username: user.username,
+    displayName: user.displayName || '',
+    avatar: user.avatar || null,
     email: user.email,
     bio: user.bio || '',
     savedPosts: Array.isArray(user.savedPosts)

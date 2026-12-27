@@ -8,16 +8,19 @@ function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function formatPost(post, savedSet = null) {
+function formatPost(post, savedSet = null, authorMap = null) {
   const obj = typeof post.toObject === 'function' ? post.toObject() : post;
   const likes = Array.isArray(obj.likes) ? obj.likes : [];
   const comments = Array.isArray(obj.comments) ? obj.comments : [];
   const idStr = obj._id?.toString();
+  const authorMeta = authorMap?.get(obj.author?.toString()) || null;
 
   return {
     _id: obj._id,
     author: obj.author,
     username: obj.username,
+    authorAvatar: authorMeta?.avatar || null,
+    authorDisplayName: authorMeta?.displayName || '',
     text: obj.text || '',
     image: obj.image || null,
     likes,
@@ -123,8 +126,15 @@ export async function getFeed({
 
   const totalPages = Math.ceil(totalPosts / safeLimit) || 1;
 
+  // Batch fetch author avatars & display names in one query (still strictly 2 collections)
+  const authorIds = [...new Set(rawPosts.map((p) => p.author?.toString()).filter(Boolean))];
+  const authors = authorIds.length
+    ? await User.find({ _id: { $in: authorIds } }).select('avatar displayName').lean()
+    : [];
+  const authorMap = new Map(authors.map((a) => [a._id.toString(), a]));
+
   return {
-    posts: rawPosts.map((post) => formatPost(post, savedSet)),
+    posts: rawPosts.map((post) => formatPost(post, savedSet, authorMap)),
     pagination: {
       page: safePage,
       limit: safeLimit,
@@ -147,7 +157,11 @@ export async function createPost({ user, text, file }) {
     comments: [],
   });
 
-  return formatPost(post);
+  const authorMap = new Map([
+    [user._id.toString(), { avatar: user.avatar || null, displayName: user.displayName || '' }],
+  ]);
+
+  return formatPost(post, null, authorMap);
 }
 
 export async function updatePost({ postId, user, text }) {

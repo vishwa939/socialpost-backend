@@ -36,6 +36,16 @@ const userSchema = new mongoose.Schema(
       trim: true,
       maxlength: [160, 'Bio cannot exceed 160 characters'],
     },
+    displayName: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: [40, 'Display name cannot exceed 40 characters'],
+    },
+    avatar: {
+      type: String,
+      default: null,
+    },
     savedPosts: {
       type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Post' }],
       default: [],
