@@ -5,10 +5,17 @@ const userSchema = new mongoose.Schema(
     username: {
       type: String,
       required: [true, 'Username is required'],
-      unique: true,
       trim: true,
       minlength: [3, 'Username must be at least 3 characters'],
       maxlength: [25, 'Username cannot exceed 25 characters'],
+    },
+    usernameLower: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+      select: false,
     },
     email: {
       type: String,
@@ -29,6 +36,14 @@ const userSchema = new mongoose.Schema(
     collection: 'users',
   }
 );
+
+// Keep usernameLower in sync so case-insensitive uniqueness is enforced atomically
+userSchema.pre('validate', function syncUsernameLower(next) {
+  if (typeof this.username === 'string') {
+    this.usernameLower = this.username.trim().toLowerCase();
+  }
+  next();
+});
 
 const User = mongoose.model('User', userSchema);
 

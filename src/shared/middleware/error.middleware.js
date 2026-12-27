@@ -28,7 +28,8 @@ export function errorHandler(err, req, res, next) {
       .join(', ');
   } else if (err.code === 11000) {
     statusCode = 409;
-    const field = Object.keys(err.keyPattern || {})[0] || 'field';
+    const rawField = Object.keys(err.keyPattern || {})[0] || 'field';
+    const field = rawField === 'usernameLower' ? 'username' : rawField;
     message = `An account with that ${field} already exists.`;
   }
 

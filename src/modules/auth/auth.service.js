@@ -24,17 +24,11 @@ function sanitizeUser(user) {
   };
 }
 
-function escapeRegex(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 export async function signup({ username, email, password }) {
+  const usernameLower = username.toLowerCase();
   const existingUser = await User.findOne({
-    $or: [
-      { email },
-      { username: { $regex: `^${escapeRegex(username)}$`, $options: 'i' } },
-    ],
-  });
+    $or: [{ email }, { usernameLower }],
+  }).select('email usernameLower');
 
   if (existingUser) {
     const conflictField =
@@ -48,6 +42,7 @@ export async function signup({ username, email, password }) {
   const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
   const user = await User.create({
     username,
+    usernameLower,
     email,
     password: hashedPassword,
   });

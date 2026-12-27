@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import hpp from 'hpp';
 import { env } from './config/env.js';
+import ApiError from './shared/utils/ApiError.js';
 import { UPLOADS_DIR } from './shared/middleware/upload.middleware.js';
 import { apiLimiter, sanitizeInput } from './shared/middleware/security.middleware.js';
 import { notFoundHandler, errorHandler } from './shared/middleware/error.middleware.js';
@@ -33,7 +34,7 @@ app.use(
       if (!origin || allowedOrigins.includes(origin)) {
         return callback(null, true);
       }
-      return callback(new Error(`CORS blocked for origin: ${origin}`));
+      return callback(new ApiError(403, 'CORS blocked for this origin.'));
     },
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
