@@ -1,11 +1,5 @@
 import asyncHandler from '../../shared/utils/asyncHandler.js';
-import ApiError from '../../shared/utils/ApiError.js';
-import Post from './post.model.js';
-import {
-  validateCreatePost,
-  validateUpdatePost,
-  validateComment,
-} from './post.validation.js';
+import { validateCreatePost, validateComment } from './post.validation.js';
 import * as postService from './post.service.js';
 
 export const getFeed = asyncHandler(async (req, res) => {
@@ -43,24 +37,10 @@ export const createPost = asyncHandler(async (req, res) => {
 });
 
 export const updatePost = asyncHandler(async (req, res) => {
-  const existing = await Post.findById(req.params.id).select('image author');
-  if (!existing) {
-    throw new ApiError(404, 'Post not found.');
-  }
-
-  if (existing.author.toString() !== req.user._id.toString()) {
-    throw new ApiError(403, 'You can only edit your own posts.');
-  }
-
-  const { text } = validateUpdatePost({
-    text: req.body?.text,
-    existingImage: existing.image,
-  });
-
   const post = await postService.updatePost({
     postId: req.params.id,
     user: req.user,
-    text,
+    text: req.body?.text,
   });
 
   res.status(200).json({

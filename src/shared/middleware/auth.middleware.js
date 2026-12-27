@@ -4,6 +4,12 @@ import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import User from '../../modules/auth/auth.model.js';
 
+const JWT_VERIFY_OPTIONS = {
+  algorithms: ['HS256'],
+  issuer: env.JWT_ISSUER,
+  audience: env.JWT_AUDIENCE,
+};
+
 function extractToken(req) {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) return null;
@@ -18,7 +24,7 @@ export const protect = asyncHandler(async (req, res, next) => {
 
   let decoded;
   try {
-    decoded = jwt.verify(token, env.JWT_SECRET);
+    decoded = jwt.verify(token, env.JWT_SECRET, JWT_VERIFY_OPTIONS);
   } catch {
     throw new ApiError(401, 'Invalid or expired token. Please log in again.');
   }
@@ -37,7 +43,7 @@ export const optionalAuth = asyncHandler(async (req, res, next) => {
   if (!token) return next();
 
   try {
-    const decoded = jwt.verify(token, env.JWT_SECRET);
+    const decoded = jwt.verify(token, env.JWT_SECRET, JWT_VERIFY_OPTIONS);
     const user = await User.findById(decoded.id).select('-password');
     if (user) req.user = user;
   } catch {

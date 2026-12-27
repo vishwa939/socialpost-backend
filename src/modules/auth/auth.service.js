@@ -8,7 +8,10 @@ const SALT_ROUNDS = 10;
 
 function signToken(userId) {
   return jwt.sign({ id: userId }, env.JWT_SECRET, {
+    algorithm: 'HS256',
     expiresIn: env.JWT_EXPIRES_IN,
+    issuer: env.JWT_ISSUER,
+    audience: env.JWT_AUDIENCE,
   });
 }
 
@@ -21,9 +24,16 @@ function sanitizeUser(user) {
   };
 }
 
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export async function signup({ username, email, password }) {
   const existingUser = await User.findOne({
-    $or: [{ email }, { username }],
+    $or: [
+      { email },
+      { username: { $regex: `^${escapeRegex(username)}$`, $options: 'i' } },
+    ],
   });
 
   if (existingUser) {

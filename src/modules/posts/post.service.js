@@ -1,6 +1,7 @@
 import ApiError from '../../shared/utils/ApiError.js';
 import { removeImageFile } from '../../shared/middleware/upload.middleware.js';
 import Post from './post.model.js';
+import { validateUpdatePost } from './post.validation.js';
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -26,6 +27,8 @@ function formatPost(post) {
   };
 }
 
+const ALLOWED_FILTERS = new Set(['all', 'popular', 'mine']);
+
 export async function getFeed({
   page = 1,
   limit = 10,
@@ -33,13 +36,14 @@ export async function getFeed({
   search = '',
   currentUser = null,
 }) {
+  const safeFilter = ALLOWED_FILTERS.has(filter) ? filter : 'all';
   const safePage = Math.max(1, parseInt(page, 10) || 1);
   const safeLimit = Math.min(50, Math.max(1, parseInt(limit, 10) || 10));
   const skip = (safePage - 1) * safeLimit;
 
   const query = {};
 
-  if (filter === 'mine') {
+  if (safeFilter === 'mine') {
     if (!currentUser) {
       throw new ApiError(401, 'Please log in to view your posts.');
     }
@@ -55,7 +59,7 @@ export async function getFeed({
   let rawPosts;
   let totalPosts;
 
-  if (filter === 'popular') {
+  if (safeFilter === 'popular') {
     const [result] = await Post.aggregate([
       { $match: query },
       {
@@ -121,7 +125,12 @@ export async function updatePost({ postId, user, text }) {
     throw new ApiError(403, 'You can only edit your own posts.');
   }
 
-  post.text = text;
+  const { text: cleanText } = validateUpdatePost({
+    text,
+    existingImage: post.image,
+  });
+
+  post.text = cleanText;
   await post.save();
   return formatPost(post);
 }
@@ -167,7 +176,7 @@ export async function toggleLike({ postId, user }) {
     postId,
     likes,
     likesCount: likes.length,
-    liked: !alreadyLiked,
+    liked: likes.includes(user.username),
   };
 }
 

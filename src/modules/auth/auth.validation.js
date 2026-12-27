@@ -1,6 +1,7 @@
 import ApiError from '../../shared/utils/ApiError.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const STRONG_PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d).{8,}$/;
 
 export function validateSignup({ username, email, password }) {
   const cleanUsername = typeof username === 'string' ? username.trim() : '';
@@ -13,8 +14,11 @@ export function validateSignup({ username, email, password }) {
   if (!EMAIL_REGEX.test(cleanEmail)) {
     throw new ApiError(400, 'Please provide a valid email address.');
   }
-  if (cleanPassword.length < 6) {
-    throw new ApiError(400, 'Password must be at least 6 characters.');
+  if (!STRONG_PASSWORD_REGEX.test(cleanPassword)) {
+    throw new ApiError(
+      400,
+      'Password must be at least 8 characters and include both a letter and a number.'
+    );
   }
 
   return {
