@@ -20,6 +20,10 @@ function sanitizeUser(user) {
     id: user._id,
     username: user.username,
     email: user.email,
+    bio: user.bio || '',
+    savedPosts: Array.isArray(user.savedPosts)
+      ? user.savedPosts.map((id) => id.toString())
+      : [],
     createdAt: user.createdAt,
   };
 }

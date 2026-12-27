@@ -30,6 +30,16 @@ const userSchema = new mongoose.Schema(
       minlength: [6, 'Password must be at least 6 characters'],
       select: false,
     },
+    bio: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: [160, 'Bio cannot exceed 160 characters'],
+    },
+    savedPosts: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Post' }],
+      default: [],
+    },
   },
   {
     timestamps: true,

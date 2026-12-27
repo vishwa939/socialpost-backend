@@ -3,12 +3,13 @@ import { validateCreatePost, validateComment } from './post.validation.js';
 import * as postService from './post.service.js';
 
 export const getFeed = asyncHandler(async (req, res) => {
-  const { page, limit, filter, search } = req.query;
+  const { page, limit, filter, search, username } = req.query;
   const data = await postService.getFeed({
     page,
     limit,
     filter,
     search,
+    username,
     currentUser: req.user || null,
   });
 
@@ -63,6 +64,18 @@ export const deletePost = asyncHandler(async (req, res) => {
 
 export const toggleLike = asyncHandler(async (req, res) => {
   const data = await postService.toggleLike({
+    postId: req.params.id,
+    user: req.user,
+  });
+
+  res.status(200).json({
+    success: true,
+    ...data,
+  });
+});
+
+export const toggleSave = asyncHandler(async (req, res) => {
+  const data = await postService.toggleSave({
     postId: req.params.id,
     user: req.user,
   });

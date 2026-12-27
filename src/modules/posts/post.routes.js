@@ -1,5 +1,5 @@
 import express from 'express';
-import { protect, optionalAuth } from '../../shared/middleware/auth.middleware.js';
+import { protect } from '../../shared/middleware/auth.middleware.js';
 import {
   uploadSingleImage,
   verifyImageMagicBytes,
@@ -12,7 +12,8 @@ import * as postController from './post.controller.js';
 
 const router = express.Router();
 
-router.get('/', optionalAuth, postController.getFeed);
+// Auth-first: all feed and post endpoints require a valid JWT
+router.get('/', protect, postController.getFeed);
 router.post(
   '/',
   protect,
@@ -24,6 +25,7 @@ router.post(
 router.patch('/:id', protect, writeLimiter, validateObjectId('id'), postController.updatePost);
 router.delete('/:id', protect, writeLimiter, validateObjectId('id'), postController.deletePost);
 router.patch('/:id/like', protect, writeLimiter, validateObjectId('id'), postController.toggleLike);
+router.patch('/:id/save', protect, writeLimiter, validateObjectId('id'), postController.toggleSave);
 router.post('/:id/comments', protect, writeLimiter, validateObjectId('id'), postController.addComment);
 router.delete(
   '/:id/comments/:commentId',

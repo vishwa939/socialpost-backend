@@ -1,5 +1,6 @@
 import ApiError from '../../shared/utils/ApiError.js';
 import { removeImageFile } from '../../shared/middleware/upload.middleware.js';
+import User from '../auth/auth.model.js';
 import Post from './post.model.js';
 import { validateUpdatePost } from './post.validation.js';
 
@@ -7,10 +8,11 @@ function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function formatPost(post) {
+function formatPost(post, savedSet = null) {
   const obj = typeof post.toObject === 'function' ? post.toObject() : post;
   const likes = Array.isArray(obj.likes) ? obj.likes : [];
   const comments = Array.isArray(obj.comments) ? obj.comments : [];
+  const idStr = obj._id?.toString();
 
   return {
     _id: obj._id,
@@ -22,18 +24,20 @@ function formatPost(post) {
     likesCount: likes.length,
     comments,
     commentsCount: comments.length,
+    saved: savedSet ? savedSet.has(idStr) : false,
     createdAt: obj.createdAt,
     updatedAt: obj.updatedAt,
   };
 }
 
-const ALLOWED_FILTERS = new Set(['all', 'popular', 'mine']);
+const ALLOWED_FILTERS = new Set(['all', 'popular', 'mine', 'saved', 'user']);
 
 export async function getFeed({
   page = 1,
   limit = 10,
   filter = 'all',
   search = '',
+  username = '',
   currentUser = null,
 }) {
   const safeFilter = ALLOWED_FILTERS.has(filter) ? filter : 'all';
@@ -42,12 +46,43 @@ export async function getFeed({
   const skip = (safePage - 1) * safeLimit;
 
   const query = {};
+  const savedSet = new Set(
+    Array.isArray(currentUser?.savedPosts)
+      ? currentUser.savedPosts.map((id) => id.toString())
+      : []
+  );
 
   if (safeFilter === 'mine') {
     if (!currentUser) {
       throw new ApiError(401, 'Please log in to view your posts.');
     }
     query.author = currentUser._id;
+  } else if (safeFilter === 'saved') {
+    if (!currentUser) {
+      throw new ApiError(401, 'Please log in to view saved posts.');
+    }
+    query._id = { $in: Array.from(currentUser.savedPosts || []) };
+  } else if (safeFilter === 'user') {
+    const cleanUser = typeof username === 'string' ? username.trim().toLowerCase() : '';
+    if (!cleanUser) {
+      throw new ApiError(400, 'Username is required for user filter.');
+    }
+    const targetUser = await User.findOne({ usernameLower: cleanUser })
+      .select('_id')
+      .lean();
+    if (!targetUser) {
+      return {
+        posts: [],
+        pagination: {
+          page: safePage,
+          limit: safeLimit,
+          totalPosts: 0,
+          totalPages: 1,
+          hasMore: false,
+        },
+      };
+    }
+    query.author = targetUser._id;
   }
 
   const cleanSearch = typeof search === 'string' ? search.trim() : '';
@@ -89,7 +124,7 @@ export async function getFeed({
   const totalPages = Math.ceil(totalPosts / safeLimit) || 1;
 
   return {
-    posts: rawPosts.map(formatPost),
+    posts: rawPosts.map((post) => formatPost(post, savedSet)),
     pagination: {
       page: safePage,
       limit: safeLimit,
@@ -204,6 +239,32 @@ export async function addComment({ postId, user, text }) {
     postId,
     comment: savedComment,
     commentsCount: comments.length,
+  };
+}
+
+export async function toggleSave({ postId, user }) {
+  const exists = await Post.exists({ _id: postId });
+  if (!exists) {
+    throw new ApiError(404, 'Post not found.');
+  }
+
+  const savedIds = (user.savedPosts || []).map((id) => id.toString());
+  const alreadySaved = savedIds.includes(postId.toString());
+  const updateOperator = alreadySaved
+    ? { $pull: { savedPosts: postId } }
+    : { $addToSet: { savedPosts: postId } };
+
+  const updatedUser = await User.findByIdAndUpdate(user._id, updateOperator, {
+    new: true,
+    select: 'savedPosts',
+  }).lean();
+
+  const nextSaved = (updatedUser?.savedPosts || []).map((id) => id.toString());
+
+  return {
+    postId,
+    saved: nextSaved.includes(postId.toString()),
+    savedPosts: nextSaved,
   };
 }
 

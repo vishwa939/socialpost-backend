@@ -8,6 +8,7 @@ import { UPLOADS_DIR } from './shared/middleware/upload.middleware.js';
 import { apiLimiter, sanitizeInput } from './shared/middleware/security.middleware.js';
 import { notFoundHandler, errorHandler } from './shared/middleware/error.middleware.js';
 import authRoutes from './modules/auth/auth.routes.js';
+import userRoutes from './modules/users/user.routes.js';
 import postRoutes from './modules/posts/post.routes.js';
 
 const app = express();
@@ -77,6 +78,7 @@ app.use('/api', apiLimiter);
 
 // Feature modules
 app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
 app.use('/api/posts', postRoutes);
 
 // Error handling
